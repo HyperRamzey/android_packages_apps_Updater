@@ -39,6 +39,19 @@ private object UserPreferencesKeys {
     val METERED_NETWORK_WARNING = booleanPreferencesKey("metered_network_warning")
     val PERIODIC_CHECK_ENABLED = booleanPreferencesKey("periodic_check_enabled")
     val STREAM_UPDATES = booleanPreferencesKey("stream_updates")
+    val UPDATE_CHANNEL = stringPreferencesKey("update_channel")
+}
+
+enum class UpdateChannel(val storageValue: String) {
+    RELEASE("release"),
+    TESTING("testing");
+
+    companion object {
+        val default = RELEASE
+
+        fun fromStorageValue(value: String?): UpdateChannel =
+            entries.firstOrNull { it.storageValue == value } ?: default
+    }
 }
 
 class UserPreferencesRepository(context: Context) {
@@ -122,6 +135,18 @@ class UserPreferencesRepository(context: Context) {
 
     suspend fun setStreamUpdates(value: Boolean) {
         userPreferences.edit { it[UserPreferencesKeys.STREAM_UPDATES] = value }
+    }
+
+    val updateChannelFlow: Flow<UpdateChannel> = userPreferencesFlow.map { preferences ->
+        UpdateChannel.fromStorageValue(preferences[UserPreferencesKeys.UPDATE_CHANNEL])
+    }
+
+    suspend fun getUpdateChannel(): UpdateChannel = updateChannelFlow.first()
+
+    fun getUpdateChannelBlocking(): UpdateChannel = runBlocking { getUpdateChannel() }
+
+    suspend fun setUpdateChannel(channel: UpdateChannel) {
+        userPreferences.edit { it[UserPreferencesKeys.UPDATE_CHANNEL] = channel.storageValue }
     }
 
     fun getRecoveryUpdateEnabled(): Boolean = DeviceInfoUtils.isRecoveryUpdateEnabled

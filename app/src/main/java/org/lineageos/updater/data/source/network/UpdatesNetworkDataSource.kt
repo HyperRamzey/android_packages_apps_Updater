@@ -10,19 +10,30 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.lineageos.updater.R
+import org.lineageos.updater.data.UpdateChannel
+import org.lineageos.updater.data.UserPreferencesRepository
 import org.lineageos.updater.deviceinfo.DeviceInfoUtils
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class UpdatesNetworkDataSource(private val context: Context) {
+class UpdatesNetworkDataSource(
+    private val context: Context,
+    private val userPreferencesRepository: UserPreferencesRepository,
+) {
     private val serverUrl: String
         get() {
             val base = context.getString(R.string.updater_server_url)
             require(base.startsWith("https://")) {
                 "Update server URL must use HTTPS: $base"
             }
-            return base
-                .replace("{device}", DeviceInfoUtils.device)
+            val resolved = base.replace("{device}", DeviceInfoUtils.device)
+            return if (userPreferencesRepository.getUpdateChannelBlocking() == UpdateChannel.TESTING &&
+                resolved.endsWith(".json")
+            ) {
+                resolved.removeSuffix(".json") + "_testing.json"
+            } else {
+                resolved
+            }
         }
 
     private val client = OkHttpClient.Builder()

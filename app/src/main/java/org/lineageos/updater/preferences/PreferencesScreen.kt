@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import org.lineageos.updater.R
 import org.lineageos.updater.UpdaterApplication
 import org.lineageos.updater.data.CheckInterval
+import org.lineageos.updater.data.UpdateChannel
 import org.lineageos.updater.data.UserPreferencesRepository
 import org.lineageos.updater.deviceinfo.DeviceInfoUtils
 import org.lineageos.updater.util.BatteryMonitor
@@ -59,6 +60,7 @@ private fun PreferencesContent(
     val autoDelete by repository.autoDeleteFlow.collectAsStateWithLifecycle(true)
     val streamUpdates by repository.streamUpdatesFlow.collectAsStateWithLifecycle(true)
     val checkInterval by repository.checkIntervalFlow.collectAsStateWithLifecycle(CheckInterval.default)
+    val updateChannel by repository.updateChannelFlow.collectAsStateWithLifecycle(UpdateChannel.default)
     val meteredNetworkWarning by repository.meteredNetworkWarningFlow.collectAsStateWithLifecycle(
         true
     )
@@ -75,6 +77,11 @@ private fun PreferencesContent(
     val selectedCheckInterval = remember(checkInterval) {
         object : IntState {
             override val intValue = checkInterval.ordinal
+        }
+    }
+    val selectedUpdateChannel = remember(updateChannel) {
+        object : IntState {
+            override val intValue = updateChannel.ordinal
         }
     }
 
@@ -109,6 +116,25 @@ private fun PreferencesContent(
             override val onIdSelected: (Int) -> Unit = { id ->
                 val interval = CheckInterval.entries.getOrElse(id) { CheckInterval.default }
                 coroutineScope.launch { repository.setCheckInterval(interval) }
+            }
+        })
+
+        ListPreference(object : ListPreferenceModel {
+            override val title = stringResource(R.string.menu_update_channel)
+            override val options = listOf(
+                ListPreferenceOption(
+                    id = UpdateChannel.RELEASE.ordinal,
+                    text = stringResource(R.string.update_channel_release),
+                ),
+                ListPreferenceOption(
+                    id = UpdateChannel.TESTING.ordinal,
+                    text = stringResource(R.string.update_channel_testing),
+                ),
+            )
+            override val selectedId = selectedUpdateChannel
+            override val onIdSelected: (Int) -> Unit = { id ->
+                val channel = UpdateChannel.entries.getOrElse(id) { UpdateChannel.default }
+                coroutineScope.launch { repository.setUpdateChannel(channel) }
             }
         })
     }

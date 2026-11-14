@@ -80,6 +80,9 @@
     <string name="time_unit_day">Day</string>
     <string name="time_unit_week">Week</string>
     <string name="time_unit_month">Month</string>
+    <string name="menu_update_channel">Update channel</string>
+    <string name="update_channel_release">Release (user)</string>
+    <string name="update_channel_testing">Testing (userdebug / root adb)</string>
 
     <!-- Download and installation -->
     <string name="pref_category_download_install">Download and installation</string>

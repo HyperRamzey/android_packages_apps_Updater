@@ -23,7 +23,9 @@ import org.lineageos.updater.util.NetworkMonitor
 class UpdaterApplication : Application() {
     private val coroutineScope = MainScope()
     private val database by lazy { UpdatesDatabase.getInstance(applicationContext) }
-    private val networkDataSource by lazy { UpdatesNetworkDataSource(applicationContext) }
+    private val networkDataSource by lazy {
+        UpdatesNetworkDataSource(applicationContext, userPreferencesRepository)
+    }
     private val localDataSource by lazy { UpdatesLocalDataSource(database.updateDao()) }
 
 
