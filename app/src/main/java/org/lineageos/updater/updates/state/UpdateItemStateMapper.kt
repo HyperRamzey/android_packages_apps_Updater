@@ -13,6 +13,7 @@ import org.lineageos.updater.controller.UpdaterController
 import org.lineageos.updater.data.Update
 import org.lineageos.updater.data.UpdateStatus
 import org.lineageos.updater.deviceinfo.DeviceInfoUtils
+import org.lineageos.updater.download.ParallelDownloadClient
 import org.lineageos.updater.updates.action.UpdateAction
 import org.lineageos.updater.updates.action.UpdateActionType
 import org.lineageos.updater.updates.action.UpdateActions
@@ -41,6 +42,7 @@ class UpdateItemStateMapper(
                         eta = update.eta.takeIf { it > 0 }
                             ?.let { StringUtil.formatETA(context, it * 1000).toString() }
                             ?: "",
+                        speed = downloadSpeed(update),
                     )
                 }
             }
@@ -199,10 +201,33 @@ class UpdateItemStateMapper(
     }
 
     private fun downloadedSize(update: Update): String {
-        val downloaded = Formatter.formatShortFileSize(context, update.file?.length() ?: 0L)
+        // Parallel downloads keep their data in part files until the final merge.
+        val downloadedBytes = update.file
+            ?.let { ParallelDownloadClient.getDownloadedBytes(it) }
+            ?.let { if (update.fileSize > 0) it.coerceAtMost(update.fileSize) else it }
+            ?: 0L
+        val downloaded = Formatter.formatShortFileSize(context, downloadedBytes)
         val total = Formatter.formatShortFileSize(context, update.fileSize)
 
         return context.getString(R.string.list_download_progress_newer, downloaded, total)
+    }
+
+    /** "5.2 MB/s · 8 connections", or just the speed when the count is unknown. */
+    private fun downloadSpeed(update: Update): String {
+        if (update.speed <= 0) return ""
+        val speed = context.getString(
+            R.string.updater_download_speed,
+            Formatter.formatFileSize(context, update.speed),
+        )
+        val connections = updaterController.getActiveConnections(update.downloadId)
+        if (connections <= 0) return speed
+        return context.getString(
+            R.string.updater_download_speed_with_connections,
+            speed,
+            context.resources.getQuantityString(
+                R.plurals.updater_download_connections_count, connections, connections,
+            ),
+        )
     }
 
     private data class ActionButtons(

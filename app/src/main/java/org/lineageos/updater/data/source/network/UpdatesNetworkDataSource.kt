@@ -28,7 +28,12 @@ class UpdatesNetworkDataSource(
             }
             val resolved = base.replace("{device}", DeviceInfoUtils.device)
             return if (userPreferencesRepository.getUpdateChannelBlocking() == UpdateChannel.TESTING &&
-                resolved.endsWith(".json")
+                resolved.endsWith(".json") &&
+                // A device whose build already points at a testing feed (a30s_testing.json
+                // is overlaid per product, not per preference) must not be sent asking for
+                // a30s_testing_testing.json: the channel toggle would turn a working feed
+                // into a 404 on exactly the builds where the user is most likely to touch it.
+                !resolved.endsWith("_testing.json")
             ) {
                 resolved.removeSuffix(".json") + "_testing.json"
             } else {

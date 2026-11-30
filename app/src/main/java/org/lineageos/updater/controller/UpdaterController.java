@@ -18,6 +18,8 @@ import org.lineageos.updater.data.UserPreferencesRepository;
 import org.lineageos.updater.data.source.local.UpdatesLocalDataSource;
 import org.lineageos.updater.data.source.local.UpdatesDatabase;
 import org.lineageos.updater.download.DownloadClient;
+import org.lineageos.updater.download.ParallelDownloadClient;
+import org.lineageos.updater.download.SourceForgeMirrors;
 import org.lineageos.updater.misc.Utils;
 
 import java.io.File;
@@ -45,6 +47,7 @@ public class UpdaterController {
 
     private final Context mContext;
     private final UpdatesLocalDataSource mUpdatesLocalDataSource;
+    private final UserPreferencesRepository mUserPreferencesRepository;
 
     private final PowerManager.WakeLock mWakeLock;
 
@@ -66,6 +69,7 @@ public class UpdaterController {
     private UpdaterController(Context context, UserPreferencesRepository userPreferencesRepository) {
         mUpdatesLocalDataSource =
                 new UpdatesLocalDataSource(UpdatesDatabase.getInstance(context).updateDao());
+        mUserPreferencesRepository = userPreferencesRepository;
         mDownloadRoot = Utils.getDownloadPath(context);
         PowerManager powerManager = context.getSystemService(PowerManager.class);
         mWakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Updater:wakelock");
@@ -83,6 +87,9 @@ public class UpdaterController {
     private static class DownloadEntry {
         Update mUpdate;
         DownloadClient mDownloadClient;
+        volatile int mActiveConnections;
+        /** Mirror picked in the Download dialog; kept for resuming this download. */
+        String mMirror;
         private DownloadEntry(Update update) {
             mUpdate = update;
         }
@@ -141,6 +148,7 @@ public class UpdaterController {
             return;
         }
         entry.mDownloadClient = null;
+        entry.mActiveConnections = 0;
         mActiveDownloads--;
     }
 
@@ -216,6 +224,14 @@ public class UpdaterController {
         return new DownloadClient.ProgressListener() {
             private long mLastUpdate = 0;
             private int mProgress = 0;
+
+            @Override
+            public void updateConnections(int activeConnections) {
+                DownloadEntry entry = mDownloads.get(downloadId);
+                if (entry != null) {
+                    entry.mActiveConnections = activeConnections;
+                }
+            }
 
             @Override
             public void update(long bytesRead, long contentLength, long speed, long eta) {
@@ -372,8 +388,10 @@ public class UpdaterController {
                 builder.setProgress(0);
             } else if (updateInfo.getFileSize() > 0) {
                 builder.setStatus(UpdateStatus.PAUSED);
-                int progress = Math.round(
-                        updateInfo.getFile().length() * 100f / updateInfo.getFileSize());
+                // Parallel downloads keep their data in part files until the final merge.
+                int progress = Math.min(100, Math.round(
+                        ParallelDownloadClient.getDownloadedBytes(updateInfo.getFile()) * 100f
+                                / updateInfo.getFileSize()));
                 builder.setProgress(progress);
             }
 
@@ -388,8 +406,25 @@ public class UpdaterController {
         return true;
     }
 
-    @SuppressLint("WakelockTimeout")
+    /** The picked mirror, else the setting ("ask" without a pick means Auto). */
+    private String getMirror(DownloadEntry entry) {
+        if (entry.mMirror != null) {
+            return entry.mMirror;
+        }
+        String mirror = mUserPreferencesRepository.getDownloadMirrorBlocking();
+        return SourceForgeMirrors.MIRROR_ASK.equals(mirror) ? SourceForgeMirrors.MIRROR_AUTO : mirror;
+    }
+
     public void startDownload(String downloadId) {
+        startDownload(downloadId, null);
+    }
+
+    /**
+     * @param mirror a mirror id picked by the user, {@link SourceForgeMirrors#MIRROR_AUTO},
+     *               or null to follow the setting.
+     */
+    @SuppressLint("WakelockTimeout")
+    public void startDownload(String downloadId, String mirror) {
         Log.d(TAG, "Starting " + downloadId);
         if (!mDownloads.containsKey(downloadId) || isDownloading(downloadId)) {
             return;
@@ -407,6 +442,7 @@ public class UpdaterController {
             Log.d(TAG, "Changing name with " + destination.getName());
         }
         entry.mUpdate = update.withFile(destination);
+        entry.mMirror = mirror;
         DownloadClient downloadClient;
         try {
             downloadClient = new DownloadClient.Builder()
@@ -415,6 +451,8 @@ public class UpdaterController {
                     .setDownloadCallback(getDownloadCallback(downloadId))
                     .setProgressListener(getProgressListener(downloadId))
                     .setUseDuplicateLinks(true)
+                    .setConnections(mUserPreferencesRepository.getDownloadConnectionsBlocking())
+                    .setMirror(getMirror(entry))
                     .build();
         } catch (IOException exception) {
             Log.e(TAG, "Could not build download client");
@@ -463,6 +501,9 @@ public class UpdaterController {
                         .setDownloadCallback(getDownloadCallback(downloadId))
                         .setProgressListener(getProgressListener(downloadId))
                         .setUseDuplicateLinks(true)
+                        // A started download keeps its original count; see ParallelDownloadClient.
+                        .setConnections(mUserPreferencesRepository.getDownloadConnectionsBlocking())
+                        .setMirror(getMirror(entry))
                         .build();
             } catch (IOException exception) {
                 Log.e(TAG, "Could not build download client");
@@ -504,6 +545,9 @@ public class UpdaterController {
             File file = update.getFile();
             if (file != null && file.exists() && !file.delete()) {
                 Log.e(TAG, "Could not delete " + file.getAbsolutePath());
+            }
+            if (file != null) {
+                ParallelDownloadClient.deletePartFiles(file);
             }
             mUpdatesLocalDataSource.removeUpdate(update.getDownloadId());
         }).start();
@@ -589,6 +633,12 @@ public class UpdaterController {
                 entry.mUpdate = update;
             }
         }
+    }
+
+    /** Connections currently receiving data for a parallel download, or 0. */
+    public int getActiveConnections(String downloadId) {
+        DownloadEntry entry = mDownloads.get(downloadId);
+        return entry != null && entry.mDownloadClient != null ? entry.mActiveConnections : 0;
     }
 
     public boolean isDownloading(String downloadId) {

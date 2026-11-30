@@ -19,6 +19,12 @@ public interface DownloadClient {
 
     interface ProgressListener {
         void update(long bytesRead, long contentLength, long speed, long eta);
+
+        /**
+         * Number of connections currently receiving data. Only reported by parallel
+         * downloads; 0 means unknown or a single connection.
+         */
+        default void updateConnections(int activeConnections) {}
     }
 
     interface Headers {
@@ -49,6 +55,8 @@ public interface DownloadClient {
         private DownloadClient.DownloadCallback mCallback;
         private DownloadClient.ProgressListener mProgressListener;
         private boolean mUseDuplicateLinks;
+        private int mConnections = ParallelDownloadClient.DEFAULT_CONNECTIONS;
+        private String mMirror = SourceForgeMirrors.MIRROR_AUTO;
 
         public DownloadClient build() throws IOException {
             if (mUrl == null) {
@@ -58,8 +66,10 @@ public interface DownloadClient {
             } else if (mCallback == null) {
                 throw new IllegalStateException("No download callback defined");
             }
-            return new HttpURLConnectionClient(mUrl, mDestination, mProgressListener, mCallback,
-                    mUseDuplicateLinks);
+            // Splits the file into byte ranges fetched in parallel, and falls back to
+            // HttpURLConnectionClient when the server or file doesn't allow it.
+            return new ParallelDownloadClient(mUrl, mDestination, mProgressListener, mCallback,
+                    mUseDuplicateLinks, mConnections, mMirror);
         }
 
         public Builder setUrl(String url) {
@@ -84,6 +94,24 @@ public interface DownloadClient {
 
         public Builder setUseDuplicateLinks(boolean useDuplicateLinks) {
             mUseDuplicateLinks = useDuplicateLinks;
+            return this;
+        }
+
+        /**
+         * Number of simultaneous connections. 1 disables parallel downloading.
+         * Keep it stable for a given download: part files are tied to this value.
+         */
+        public Builder setConnections(int connections) {
+            mConnections = connections;
+            return this;
+        }
+
+        /**
+         * SourceForge mirror: {@link SourceForgeMirrors#MIRROR_AUTO},
+         * {@link SourceForgeMirrors#MIRROR_FASTEST} or a mirror id.
+         */
+        public Builder setMirror(String mirror) {
+            mMirror = mirror != null ? mirror : SourceForgeMirrors.MIRROR_AUTO;
             return this;
         }
     }
