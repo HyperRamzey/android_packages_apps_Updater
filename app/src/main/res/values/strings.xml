@@ -102,6 +102,29 @@
     <string name="menu_update_recovery">Update recovery</string>
     <string name="menu_update_recovery_summary">Update recovery partition along with the OS</string>
 
+    <!-- Parallel downloads -->
+    <string name="updater_menu_download_connections">Download connections</string>
+    <string name="updater_menu_download_connections_summary">Currently using %1$s</string>
+    <string name="updater_download_connections_dialog_message">Choose how many connections to use for downloads. More connections can speed up downloads but use more bandwidth and battery.</string>
+    <plurals name="updater_download_connections_count">
+        <item quantity="one">%1$d connection</item>
+        <item quantity="other">%1$d connections</item>
+    </plurals>
+
+    <!-- SourceForge download mirror -->
+    <string name="updater_menu_download_mirror">Download mirror</string>
+    <string name="updater_download_mirror_dialog_message">Choose how the download mirror is selected. Auto lets SourceForge pick one, Fastest tests the available mirrors first, and Show available mirrors lets you pick one when a download starts.</string>
+    <string name="updater_download_mirror_auto">Auto</string>
+    <string name="updater_download_mirror_fastest">Fastest</string>
+    <string name="updater_download_mirror_choose">Show available mirrors</string>
+    <string name="updater_download_mirror_loading">Fetching mirror list…</string>
+    <string name="updater_download_mirror_list_title">Select a mirror</string>
+    <string name="updater_download_mirror_list_failed">Could not fetch the mirror list. Using automatic selection.</string>
+
+    <!-- Download speed in the update card -->
+    <string name="updater_download_speed"><xliff:g id="speed" example="5.2 MB">%1$s</xliff:g>/s</string>
+    <string name="updater_download_speed_with_connections"><xliff:g id="speed" example="5.2 MB/s">%1$s</xliff:g> · <xliff:g id="connections" example="8 connections">%2$s</xliff:g></string>
+
     <string name="snack_updates_found">New updates found</string>
     <string name="snack_no_updates_found">No new updates found</string>
     <string name="snack_download_failed">The download failed. Please check your internet connection and try again later.</string>
